@@ -188,5 +188,40 @@ class ObservedEngine(unittest.TestCase):
         r=run_observed_study(req);self.assertEqual(r,run_observed_study(r['request']))
         self.assertEqual(len(r['rows']),4)
 
+    def test_zero_outside_gain_bridge_replays_matched_control_and_exit_tax(self):
+        c, data = flat_case()
+        data['prices']['AAA'][-1] = 110
+        data['prices']['CCC'][-1] = 90
+        data['dividends']['AAA'][-1] = 1
+        data['dividends']['CCC'][-1] = 1
+        req = dict(mode='one_time', config=c, data_source='uploaded', history=data,
+                   event_year=2021, search_max=1000, search_step=500)
+        result = run_observed_study(req)
+        self.assertEqual(result, run_observed_study(result['request']))
+        audit = result['zero_gain_audit']
+        self.assertEqual(audit['terminal_deltas']['no_harvest'], 0)
+        core = audit['strategy_configs']['core_130_30']
+        self.assertEqual(dict(core, harvest_enabled=False), audit['strategy_configs']['no_harvest'])
+        amounts = {r['component']: r['core_130_30'] for r in audit['rows']}
+        for component, expected in dict(outside_gain_proceeds=0, long_price_pnl=130000,
+                                        short_price_pnl=30000, long_dividends=13000,
+                                        short_dividends=-3000, final_capital_settlement=-38000).items():
+            self.assertAlmostEqual(amounts[component], expected)
+        check = audit['diagnostics']['core_130_30']
+        self.assertAlmostEqual(check['terminal_after_tax_wealth'], 1129400)
+        self.assertAlmostEqual(check['reconciliation_error'], 0)
+        for key in ('long_mv', 'short_mv', 'debt', 'short_collateral'):
+            self.assertAlmostEqual(check[key], 0)
+
+    def test_zero_outside_gain_unused_loss_has_no_cash_value(self):
+        c, data = flat_case()
+        data['prices']['AAA'][-1] = 90
+        result = run_observed_study(dict(mode='one_time', config=c, data_source='uploaded',
+                                         history=data, event_year=2021, search_max=1000, search_step=500))
+        check = result['zero_gain_audit']['diagnostics']['core_130_30']
+        self.assertAlmostEqual(check['remaining_carry_lt'], 130000)
+        self.assertAlmostEqual(check['tax_offset_from_losses'], 0)
+        self.assertAlmostEqual(check['terminal_after_tax_wealth'], 870000)
+
 
 if __name__=='__main__':unittest.main()

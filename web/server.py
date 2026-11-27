@@ -165,6 +165,12 @@ def study_zip(result):
            'README.txt':('P107 sponsor study. Read data_label and warnings in result.json.\n'
                          'Replay: python tools/run_study.py --input request.json --out replay.json\n'
                          'The exported request contains the exact input observations. No network is needed for replay.\n').encode()}
+    if audit := result.get('zero_gain_audit'):
+        files['zero_gain_wealth_bridge.csv']=csv_bytes(audit['rows'])
+        files['zero_gain_tax_ledger.csv']=csv_bytes(audit['annual'])
+        files['zero_gain_diagnostics.csv']=csv_bytes([
+            dict(strategy=name, **values) for name, values in audit['diagnostics'].items()
+        ])
     if result.get('annual'):
         files['annual.csv']=csv_bytes(result['annual'])
     if result['mode']=='historical':

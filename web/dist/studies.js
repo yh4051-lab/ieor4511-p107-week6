@@ -170,6 +170,47 @@
       [0,Math.floor((dates.length-1)/2),dates.length-1].map((i,j)=>`<text x="${x(i)}" y="224" text-anchor="${['start','middle','end'][j]}">${esc(dates[i])}</text>`).join('')+
       '</svg><div class="legend">'+lines.map(l=>`<span style="--ink:${colors[l.key]}">${esc(l.name)}</span>`).join('')+'</div><p class="note">The final point includes liquidation and taxes. Outside proceeds follow the same schedule in all matched comparisons.</p></div>';
   }
+  function zeroGainAudit(audit) {
+    const components={
+      initial_cash:'Initial cash', outside_gain_proceeds:'Outside proceeds',
+      long_price_pnl:'Long price P&L', short_price_pnl:'Short price P&L',
+      long_dividends:'Long dividend income', short_dividends:'Short payments in lieu',
+      financing:'Financing', borrow:'Stock borrow', management:'Management fees',
+      advisor:'Advisory fees', transactions:'Trading costs', rebate:'Collateral rebate',
+      prior_capital_tax:'Capital tax before final settlement',
+      final_capital_settlement:'Capital tax settled at exit', other_taxes:'Other cash taxes',
+      terminal:'Terminal after-tax wealth'
+    };
+    const strategies=[
+      ['index','Index',money],['long_only_di','Long-only basket',money],
+      ['no_harvest','130/30 without harvesting',money],['core_130_30','130/30 with harvesting',money]
+    ];
+    const terminal=Object.fromEntries(Object.entries(audit.diagnostics).map(
+      ([name,value])=>[name,value.terminal_after_tax_wealth]
+    ));
+    const rows=[...audit.rows,{component:'terminal',...terminal,
+      vs_index:audit.terminal_deltas.index,vs_no_harvest:audit.terminal_deltas.no_harvest}];
+    const driverNote=['vs_index','vs_no_harvest'].map((key,i)=>{
+      const driver=audit.rows.reduce((a,b)=>Math.abs(b[key])>Math.abs(a[key])?b:a);
+      return 'Largest contribution vs '+(i?'matched control':'Index')+' is '+
+        components[driver.component]+' ('+money(driver[key])+').';
+    }).join(' ');
+    let html=table('Zero outside gain · wealth bridge',rows,
+      [['component','Signed contribution',x=>components[x]],...strategies,
+        ['vs_index','Core minus Index',money],['vs_no_harvest','Core minus matched control',money]],
+      'Portfolio trades can still realize taxable gains when outside gain is zero. '+driverNote+
+      ' The matched gap includes replacement returns, trades, costs and taxes. Capital tax settled at exit includes any outstanding capital tax paid in the final settlement.');
+    const diagnostics=Object.entries(audit.diagnostics).map(([strategy,values])=>({strategy,...values}));
+    html+=details('Zero outside gain · losses and reconciliation',table('Tax and ledger checks',diagnostics,[
+      ['strategy','Strategy',x=>x==='no_harvest'?'130/30 without harvesting':labels[x]],
+      ['realized_st_gain','Realized ST gains',money],['realized_lt_gain','Realized LT gains',money],
+      ['loss_used_st','ST losses used',money],['loss_used_lt','LT losses used',money],
+      ['tax_offset_from_losses','Capital tax offset on recorded gains',money],
+      ['remaining_carry_st','Unused ST carry',money],['remaining_carry_lt','Unused LT carry',money],
+      ['reconciliation_error','Wealth bridge residual',number],['max_daily_wealth_error','Max daily wealth residual',number]
+    ],'The capital tax offset holds recorded gains fixed. Only taxes actually paid enter the wealth bridge. Unused carry has no terminal cash value.'));
+    return html;
+  }
   function render(r) {
     const synthetic=r.data_label.toLowerCase().includes('synthetic');
     $('result-label').textContent=r.engine==='historical_lots'?r.data_label:['exits','one_time'].includes(mode)?'Annual scenario':synthetic?'Synthetic data · not market history':'Historical input · review provenance';
@@ -196,6 +237,7 @@
         return {outside_gain:amount,...by,vs_index:by.core_130_30-by.index,vs_di:by.core_130_30-by.long_only_di};
       });
       html+=table('Wealth by outside gain',rows,[['outside_gain','One-time gain',money],['index','Index',money],['long_only_di','Long-only basket',money],['core_130_30','Core 130/30',money],['vs_index','Core vs Index',money],['vs_di','Core vs basket',money]],'The same gain proceeds enter each strategy. Compare the differences between strategies, not balances across different gain amounts.');
+      if(r.zero_gain_audit)html+=zeroGainAudit(r.zero_gain_audit);
       html+=details('Tax totals',table('Taxes by scenario',r.rows,[['outside_gain','Outside gain',money],['strategy','Strategy',x=>labels[x]],['cumulative_total_tax','Total taxes',money]]));
       html+=details('Break-even search details','<pre class="scope-json">'+esc(JSON.stringify(r.searches.map(({curve,...s})=>s),null,2))+'</pre>');
     } else if(mode==='historical') {

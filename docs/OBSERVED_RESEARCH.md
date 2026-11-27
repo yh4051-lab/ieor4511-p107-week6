@@ -89,3 +89,13 @@ The one-time study runs $0, $1M, $3M and $5M in the selected calendar year, for 
 - yfinance history/download parameters: https://ranaroussi.github.io/yfinance/reference/api/yfinance.download.html
 
 Consulted November 17, 2026. The source rules have exceptions; only the bounded conventions stated above are implemented. Software tests establish accounting behavior, not tax-law signoff or investment suitability.
+
+## Audit the zero-outside-gain result
+
+In **Portfolio research → One-time capital gains**, select **Historical prices · tax lots** and load the saved observations or upload the authorized original snapshot. The zero-gain block compares Index, the long-only harvesting basket, and two 130/30 runs that share the same starting positions, exposure targets, rebalance schedule and prices. Only the harvesting switch differs between the two 130/30 runs. Their subsequent trades and replacement returns can differ.
+
+Export the study ZIP to keep the exact input configuration and observations in `request.json`, the effective strategy configurations and snapshot hash in `result.json`, and the zero-gain wealth bridge, tax ledger and reconciliation checks in CSV files. Replay offline with `python tools/run_study.py --input request.json --out replay.json` using the same source revision. Keep the export local or in authorized storage. A fresh download can contain vendor revisions. For the published one-time study, compare its study snapshot hash against `results_observed/one_time_verification.json`.
+
+The wealth bridge adds price P&L, net dividends and cash flows, then deducts costs and cash taxes. The exit tax row records the outstanding capital tax paid in the final settlement. The tax ledger shows realized gains, losses used, and unused carry. The reported tax offset compares recorded gains before and after applying eligible losses at model rates. It holds the trades fixed and is informational. Only cash taxes paid affect the wealth bridge.
+
+The checked-in zero-gain summary shows that 130/30 with harvesting ended **$938,951 ahead of Index**. The signed differences were **+$1,752,835 price P&L**, **+$59,414 net dividends**, **−$354,173 financing and fees net of rebates**, and **−$519,126 cash taxes** (rounded). The original aggregate establishes that price P&L drove the lead against Index. The long/short split and the zero-gain gap against the matched control require a run using the original snapshot.

@@ -47,6 +47,48 @@ def comparison(config,data,policy=None,include_no_harvest=False):
     return runs
 
 
+def zero_gain_attribution(runs):
+    """Reconcile signed cash contributions and explain both benchmark gaps."""
+    cash_rows = {}
+    diagnostics = {}
+    for name, run in runs.items():
+        s = run['summary']
+        a = run['cash_attribution']
+        costs = s['cost_breakdown']
+        final_tax = a['final_capital_settlement']
+        cash_rows[name] = {
+            'initial_cash': s['initial_cash'],
+            'outside_gain_proceeds': s['outside_gain_proceeds'],
+            **{key: a[key] for key in ('long_price_pnl', 'short_price_pnl', 'long_dividends', 'short_dividends')},
+            **{key: -costs.get(key, 0) for key in ('financing', 'borrow', 'management', 'advisor', 'transactions', 'rebate')},
+            'prior_capital_tax': -(s['total_capital_taxes']-final_tax),
+            'final_capital_settlement': -final_tax,
+            'other_taxes': -(s['total_taxes']-s['total_capital_taxes']),
+        }
+        final = run['daily'][-1]
+        diagnostics[name] = {
+            'terminal_after_tax_wealth': s['terminal_after_tax_wealth'],
+            'reconciliation_error': s['terminal_after_tax_wealth']-sum(cash_rows[name].values()),
+            'max_daily_wealth_error': s['max_wealth_identity_error'],
+            'max_daily_price_pnl_error': s['max_capital_identity_error'],
+            **{key: final[key] for key in ('long_mv', 'short_mv', 'free_cash', 'short_collateral', 'debt', 'investor_side_cash')},
+            **{key: s[key] for key in ('cumulative_harvested_losses', 'remaining_carry_st', 'remaining_carry_lt')},
+            **{key: sum(row[key] for row in run['annual']) for key in
+               ('realized_st_gain', 'realized_lt_gain', 'loss_used_st', 'loss_used_lt', 'tax_offset_from_losses')},
+        }
+
+    rows = [dict(component=key, **{name: parts[key] for name, parts in cash_rows.items()})
+            for key in cash_rows['core_130_30']]
+    for row in rows:
+        row['vs_index'] = row['core_130_30']-row['index']
+        row['vs_no_harvest'] = row['core_130_30']-row['no_harvest']
+    return dict(rows=rows, diagnostics=diagnostics, exit_policy='full_sale',
+                annual=[dict(strategy=name, **row) for name, run in runs.items() for row in run['annual']],
+                terminal_deltas={name: diagnostics['core_130_30']['terminal_after_tax_wealth']
+                                 - diagnostics[name]['terminal_after_tax_wealth']
+                                 for name in ('index', 'long_only_di', 'no_harvest')})
+
+
 def search_crossings(evaluate,maximum=5000000.,step=250000.):
     """Evaluate a finite grid, refine each sign change, retain root residuals."""
     if not 0<step<=maximum<=100000000:raise ValueError('Invalid break-even search range')
@@ -138,7 +180,13 @@ def run_observed_study(request,history_provider=None,progress=None):
         def evaluate(amount):
             if amount not in memo:
                 v=deepcopy(c);v['outside_gain_events']=[dict(year=year,amount=amount,character=character)]
-                memo[amount]={name:run['summary'] for name,run in comparison(v,data).items()}
+                runs=comparison(v,data,include_no_harvest=amount==0)
+                if amount==0:
+                    result['zero_gain_audit']=zero_gain_attribution(runs)
+                    result['zero_gain_audit']['strategy_configs']={
+                        name:strategy_config(v,name) for name in runs
+                    }
+                memo[amount]={name:run['summary'] for name,run in runs.items()}
                 if progress:progress('Outside gain: $'+format(amount,',.0f'))
             return memo[amount]
         rows=[]

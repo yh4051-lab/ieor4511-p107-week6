@@ -73,6 +73,8 @@ def simulate_observed(config,data,policy=None):
     costs=defaultdict(float);taxes=defaultdict(float)
     carry_st=carry_lt=0.;settled_years=set();received_years=set()
     pnl=dividends=outside_received=harvested=0.
+    price_by_side=defaultdict(float);dividends_by_side=defaultdict(float)
+    final_capital_settlement=0.
     daily=[];annual=[];trades=[];events=[];closed=False;basis_adjustment=0.
     def px(t,i):return float(data['prices'][t][i])
     def mv(root,i):
@@ -145,6 +147,8 @@ def simulate_observed(config,data,policy=None):
             annual.append(dict(year=y,payment_date=dates[i].isoformat(),realized_st_gain=b['gain_st'],
                                realized_lt_gain=b['gain_lt'],realized_st_loss=b['loss_st'],realized_lt_loss=b['loss_lt'],
                                outside_st_gain=outside[y]['st'],outside_lt_gain=outside[y]['lt'],tax=result.tax,
+                               tax_offset_from_losses=(b['gain_st']+outside[y]['st'])*rates['tax_st_pct']
+                                   +(b['gain_lt']+outside[y]['lt'])*rates['tax_lt_pct']-result.tax,
                                loss_used_st=result.loss_used_st,loss_used_lt=result.loss_used_lt,
                                carry_st=carry_st,carry_lt=carry_lt))
     def close_fraction(i,fraction,reason):
@@ -169,10 +173,13 @@ def simulate_observed(config,data,policy=None):
             rt=-charges['rebate']*rates['ordinary_tax_pct'];cash-=rt;taxes['rebate']+=rt;fund()
             for t,r in roots.items():
                 active=r['active'];q=book.quantity(active,r['side']);factor=data['splits'][active][i] or 1.
-                pnl+=q*(factor*px(active,i)-px(active,i-1))*(1 if r['side']=='long' else -1)
+                side=r['side']
+                price_change=q*(factor*px(active,i)-px(active,i-1))*(1 if side=='long' else -1)
+                pnl+=price_change;price_by_side[side]+=price_change
                 if factor!=1:book.split(active,factor)
                 q=book.quantity(active,r['side']);dist=float(data['dividends'][active][i])
                 div=q*dist*(1 if r['side']=='long' else -1);dividends+=div;cash+=div
+                dividends_by_side[side]+=div
                 dt=max(div,0)*rates['dividend_tax_pct'];taxes['dividends']+=dt;cash-=dt
                 if r['side']=='short':book.in_lieu(active,dist)
                 fund()
@@ -236,8 +243,10 @@ def simulate_observed(config,data,policy=None):
                                    recipient_capital_tax=recipient.tax,recipient_unused_carry_st=recipient.carry_st,
                                    recipient_unused_carry_lt=recipient.carry_lt,transfer_tax_cost=extra))
             else:
+                capital_paid_before=taxes['capital']
                 for t,r in roots.items():trade(t,-book.quantity(r['active'],r['side']),i,'final_liquidation')
                 pay_taxes(i,when.year)
+                final_capital_settlement=taxes['capital']-capital_paid_before
             closed=True
         if not final and harvesting and not closed:
             for t,r in roots.items():
@@ -273,4 +282,7 @@ def simulate_observed(config,data,policy=None):
                  max_capital_identity_error=max(abs(d['capital_identity_error']) for d in daily),
                  harvest_enabled=harvesting,exit_policy=mode)
     return dict(summary=summary,daily=daily,annual=annual,trades=trades,
-                realizations=book.realizations,wash_matches=book.matches,events=events)
+                realizations=book.realizations,wash_matches=book.matches,events=events,
+                cash_attribution=dict(long_price_pnl=price_by_side['long'],short_price_pnl=price_by_side['short'],
+                                      long_dividends=dividends_by_side['long'],short_dividends=dividends_by_side['short'],
+                                      final_capital_settlement=final_capital_settlement))
