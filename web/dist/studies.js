@@ -171,7 +171,11 @@
         const limits={};
         if($('client-drawdown').value)limits.max_drawdown_pct=n('client-drawdown');
         if($('client-gross').value)limits.max_gross_exposure_pct=n('client-gross');
+        if($('client-concentration').value)limits.max_single_name_gross_weight_pct=n('client-concentration');
         if($('client-no-liquidation').checked)limits.forbid_margin_liquidation=true;
+        const date=$('client-liquidity-date').value, amount=$('client-liquidity-amount').value;
+        if(Boolean(date)!==Boolean(amount))throw Error('Enter both the client cash need amount and date.');
+        if(date)limits.liquidity_need={date,amount:Number(amount)};
         if(Object.keys(limits).length)r.client_limits=limits;
       }
       if(mode==='exits'){
@@ -322,6 +326,7 @@
     const leader=leaders.length?leaders.map(strategy).join(', '):'No strategy met the limits';
     const winning=rows.find(row=>row.strategy===leaders[0]);
     const stamp=`${period.start} to ${period.end} · ${number(period.sessions)} sessions`;
+    const cashNeed=decision.limits?.liquidity_need;
     const contributions={
       price_pnl:'Price P&L',net_dividends:'Net dividends',net_costs:'Costs',cash_taxes:'Cash taxes',
       outside_proceeds:'Outside proceeds',initial_cash:'Initial cash'
@@ -332,7 +337,13 @@
       ['annualized_volatility_pct','Volatility',pct],['max_drawdown_pct','Max drawdown',pct],
       ['max_gross_exposure_pct','Max gross exposure',pct],['max_single_name_gross_weight_pct','Largest single position',pct],
       ['margin_liquidations','Margin liquidations',v=>v==null?'—':number(v)],['reasons','Limit or failure',v=>v?.join(' ')]
-    ],`${stamp}. ${winning?'Highest terminal wealth among eligible strategies · '+leader+' · '+money(winning.terminal_after_tax_wealth):leader}`);
+    ],`${stamp}. ${winning?'Highest terminal wealth among eligible strategies · '+leader+' · '+money(winning.terminal_after_tax_wealth):leader}`+
+      (cashNeed?'. Wealth and risk reflect the cash need scenario.':''));
+    if(cashNeed)html+=details('Cash funding by strategy',table('Cash need assessment',rows,[
+      ['strategy','Strategy',strategy],['liquidity_status','Funding status'],['liquidity_execution_date','Execution date'],
+      ['liquidity_funded','Funded',money],['liquidity_shortfall','Shortfall',money],
+      ['reasons','Limit or failure',v=>v?.join(' ')]
+    ],`${money(cashNeed.amount)} requested for ${cashNeed.date}. Cash raised remains in investor cash at zero yield.`));
     const summaries=Object.entries(comparisons).map(([name,value])=>({strategy:name,...value}));
     if(summaries.length)html+=table('What drove the lead',summaries,[
       ['strategy','Strategy',strategy],['wealth_delta','Wealth gap vs Index',money],
@@ -573,6 +584,18 @@
   $('data-source').addEventListener('change',sourceFields);
   $('model-basis').addEventListener('change',()=>{if(!busy){applyPreset();setMode(mode);}});
   document.querySelectorAll('[data-mode]').forEach(el=>el.addEventListener('click',()=>{if(!busy&&mode!==el.dataset.mode)setMode(el.dataset.mode);}));
+  document.querySelectorAll('[data-method-mode]').forEach(button=>button.addEventListener('click',()=>{
+    if(busy||!base)return;
+    const next=button.dataset.methodMode, useObserved=observed();
+    if(!useObserved){$('model-basis').value='observed';applyPreset();}
+    if(mode!==next||!useObserved)setMode(next);
+    const focusId=button.dataset.methodFocus;
+    if(focusId){
+      const panel=$(focusId);
+      panel.open=true;
+      panel.querySelector('summary').focus();
+    } else document.querySelector('#study-nav [aria-current]').focus();
+  }));
   $('reset').addEventListener('click',()=>{if(!busy)reset();});
   $('download').addEventListener('click',()=>{if(lastResult)window.location.href='/api/studies/download/'+lastResult.run_id;});
   fetch('/api/studies/defaults').then(r=>{if(!r.ok)throw Error('Could not load the examples.');return r.json();}).then(r=>{base=r;applyPreset();setMode(mode);$('run').disabled=false;}).catch(e=>{$('error').hidden=false;$('error').textContent=e.message;});

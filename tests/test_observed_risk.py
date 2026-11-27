@@ -75,3 +75,16 @@ class ObservedRisk(unittest.TestCase):
         self.assertEqual(rows['200/100 with harvesting']['status'], 'failed')
         self.assertIn('Insolvent', rows['200/100 with harvesting']['failure_reason'])
         self.assertEqual(expanded, run_observed_study(expanded['request']))
+
+    def test_long_only_book_marks_short_exposure_presets_unavailable(self):
+        config, data = flat_case()
+        config.update(positions=config['positions'][:1], long_exposure_pct=100, short_exposure_pct=0)
+        result = run_observed_study(dict(mode='historical', config=config, history=data,
+                                         data_source='uploaded', compare_exposures=True))
+        exposures = {row['label']: row for row in result['exposure_comparison']}
+        self.assertEqual(exposures['100/0 with harvesting']['status'], 'completed')
+        decisions = {row['strategy']: row for row in result['decision']['rows']}
+        for label in ('130/30 with harvesting', '150/50 with harvesting', '200/100 with harvesting'):
+            self.assertEqual(exposures[label]['status'], 'unavailable')
+            self.assertIn('requires a short position', exposures[label]['failure_reason'])
+            self.assertEqual(decisions[label]['eligibility'], 'unavailable')

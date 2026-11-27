@@ -98,6 +98,22 @@ class LiquidityExitTests(unittest.TestCase):
         self.assertIn('Negative family wealth', unavailable['failure_reason'])
         self.assertIsNone(gift['core_130_30']['summary']['incremental_wealth_vs_index'])
 
+    def test_estate_cost_applies_after_prior_margin_liquidation(self):
+        config, history = flat_case()
+        config['maintenance_equity_to_gross_pct'] = 30
+        history['prices']['CCC'][1:] = [250] * (len(history['dates']) - 1)
+        baseline = simulate_observed(config, history)
+        death = simulate_observed(config, history, dict(mode='death', transfer_tax_cost=50_000))
+        self.assertEqual(death['summary']['margin_liquidations'], 1)
+        self.assertEqual(death['summary']['tax_breakdown']['estate_or_gift_input'], 50_000)
+        self.assertAlmostEqual(
+            death['summary']['terminal_after_tax_wealth'],
+            baseline['summary']['terminal_after_tax_wealth'] - 50_000,
+        )
+        event = next(event for event in death['events'] if event['event'] == 'death')
+        self.assertEqual(event['date'], history['dates'][-1])
+        self.assertEqual(event['basis_adjustment'], 0)
+
 
 if __name__ == '__main__':
     unittest.main()

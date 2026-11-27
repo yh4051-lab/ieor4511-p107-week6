@@ -8,6 +8,10 @@ This Python project includes illustrative scenarios and historical tax-lot studi
 
 **The public example uses independent illustrative assumptions. It is not a historical backtest, provider performance, actual tax savings, or a completed final-project model.** The original source-based configuration and data are available separately to course reviewers through the [restricted data package](https://drive.google.com/file/d/1qM3_vRim7PjjDtkDC0bFYVb8deZpJyNk/view). See [reproduction instructions](docs/RESTRICTED_DATA.md).
 
+## Research framework
+
+See the [research framework and study workflow](docs/RESEARCH_FRAMEWORK.md) for tax-lot backtesting, scenario sensitivity, and constrained strategy selection.
+
 ## Observed-price studies · November 17
 
 All four **Portfolio research** tabs now default to **Historical prices · tax lots**: 130/30 rebalancing/replacements, historical exit policies, one-time outside gains and random portfolios. The local 2019–2025 snapshot contains 41 securities and 1,760 sessions. These are observed prices with hypothetical trades, costs and client conditions; the fixed 20-stock universe is not point-in-time S&P 500 membership.

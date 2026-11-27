@@ -7,6 +7,32 @@
 <header class="topbar"><a class="brand" href="/"><span class="brand-symbol">P107</span><span>Wedmont <span class="brand-divider">/</span> Columbia<small>IEOR E4511 · PROJECT STUDY</small></span></a><div class="top-links"><a href="/">Strategy comparison</a><span aria-current="page">Portfolio research</span><a href="/assumptions">Assumptions &amp; methodology</a></div></header>
 <main>
 <div class="heading"><div><p class="eyebrow">LONG-SHORT DIRECT INDEXING</p><h1>Portfolio research</h1><p>Compare portfolio rules, exit strategies and the timing of outside gains.</p></div><a class="scope-link" href="#model-coverage">Model coverage <span aria-hidden="true">↗</span></a></div>
+<section class="research-framework" aria-labelledby="framework-title">
+<div class="framework-heading"><h2 id="framework-title">Research framework</h2><p>Start with a reconciled ledger, test what changes the result, then apply client limits.</p></div>
+<div class="method-grid">
+<article class="method-card">
+<h3>Tax-lot historical backtesting</h3>
+<p>Replay matched portfolios on the same prices. Track trades, wash deferrals, financing, taxes and final liquidation.</p>
+<div class="method-actions"><button type="button" data-method-mode="historical">Review the backtest <span aria-hidden="true">→</span></button></div>
+</article>
+<article class="method-card">
+<h3>Scenario grid and sensitivity</h3>
+<p>Vary gain timing, tax character, funding costs and exits. Measure where the after-tax wealth gap changes sign.</p>
+<div class="method-actions"><button type="button" data-method-mode="one_time">Outside gains <span aria-hidden="true">→</span></button><button type="button" data-method-mode="exits">Exit planning <span aria-hidden="true">→</span></button></div>
+<p class="method-tool">Financing × borrow grid · <code>tools/observed_sensitivity.py</code></p>
+</article>
+<article class="method-card">
+<h3>Constrained strategy selection</h3>
+<p>Apply client exposure, drawdown and cash needs. Compare wealth and risk among the strategies that meet those limits.</p>
+<div class="method-actions"><button type="button" data-method-mode="historical" data-method-focus="client-limits">Set client risk limits <span aria-hidden="true">→</span></button></div>
+</article>
+</div>
+<div class="framework-notes">
+<div><h3>Robustness checks</h3><p>Paired portfolio draws test sensitivity to stock selection. Rolling historical windows test sensitivity to start date and horizon.</p>
+<div class="method-actions"><button type="button" data-method-mode="cohort">Portfolio sampling <span aria-hidden="true">→</span></button><span class="method-tool">Window comparisons · <code>tools/compare_observed_cohorts.py</code></span></div></div>
+<div><h3>Optional quadratic programming</h3><p>After Dom confirms scope, QP could help choose security weights and trades within a selected strategy and its constraints.</p></div>
+</div>
+</section>
 <nav aria-label="Research analysis" id="study-nav">
 <button type="button" data-mode="historical">Rebalancing</button><button type="button" data-mode="exits" aria-current="page">Exit planning</button><button type="button" data-mode="one_time">Liquidity events</button><button type="button" data-mode="cohort">Portfolio sampling</button>
 </nav>
@@ -52,8 +78,10 @@ T2,short,1,S2</textarea></label>
 <label class="check" id="compare-exposures-label" hidden><input type="checkbox" id="compare-exposures"> Include 150/50 and 200/100 strategies</label>
 <details class="input-group" id="client-limits" hidden><summary>Client risk limits</summary>
 <div class="pair"><label>Max drawdown (%)<input id="client-drawdown" type="number" min="0" max="100" step="any" placeholder="Optional"></label><label>Max gross exposure (%)<input id="client-gross" type="number" min="0" step="any" placeholder="Optional"></label></div>
+<label>Max single-security weight (% of gross exposure)<input id="client-concentration" type="number" min="0" max="100" step="any" placeholder="Optional"></label>
 <label class="check"><input type="checkbox" id="client-no-liquidation"> Exclude strategies with a margin liquidation</label>
-<p class="note">Limits apply to the selected historical window.</p></details>
+<div class="pair"><label>Cash need date<input id="client-liquidity-date" type="date"></label><label>Cash needed ($)<input id="client-liquidity-amount" type="number" min="1" step="any" placeholder="Optional"></label></div>
+<p class="note">Limits apply to the selected historical window. Enter both cash fields to screen how much each strategy can raise on the requested date.</p></details>
 <div class="pair"><label>Outside gain calendar year<input id="outside-year" type="number" min="1900" max="2200" step="1" value="2020"></label><label id="historical-gain-label">One-time outside ST gain ($)<input id="historical-gain" type="number" min="0" max="100000000" value="1000000"></label></div>
 <div id="cohort-fields" hidden>
 <div class="pair"><label id="samples-number-label">Portfolios<input id="samples" type="number" min="1" max="200" step="1" value="20"></label><label id="samples-preset-label" hidden>Portfolios<select id="samples-preset"><option value="100">100 · quick check</option><option value="1000" selected>1,000 · research</option><option value="5000">5,000</option></select></label><label>Random seed<input id="seed" type="number" step="1" value="4511"></label></div>

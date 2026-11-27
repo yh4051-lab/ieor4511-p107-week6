@@ -286,7 +286,7 @@ def simulate_observed(config,data,policy=None,*,prepared_history=None):
             liquidity_event = fund_liquidity(i)
             events.append(liquidity_event)
         if final:
-            if mode in ('death','gift') and not closed:
+            if mode=='death' or (mode=='gift' and not closed):
                 # Short liabilities are closed in the donor account. They are
                 # neither given away nor assigned a long-asset basis step-up.
                 for t,r in roots.items():

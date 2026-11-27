@@ -9,6 +9,7 @@ from statistics import stdev
 from .observed_engine import PortfolioInfeasible, simulate_observed
 from .observed_cohort import evaluate_cohort
 from .market_data import history_data_sha, load_history
+from .research_decision import client_limits, summarize_decision
 
 ROOT=Path(__file__).resolve().parents[1]
 CACHE=ROOT/'data/raw/observed_2019_2025.json'
@@ -73,7 +74,7 @@ def annotate_against_index(run, benchmark):
     )
 
 
-def compare_exposure_targets(config, data, runs):
+def compare_exposure_targets(config, data, runs, policy=None):
     """Keep the same securities, costs and dates while changing exposure targets."""
     long_pct = float(config.get('long_exposure_pct', 130))
     short_pct = float(config.get('short_exposure_pct', 30))
@@ -93,20 +94,28 @@ def compare_exposure_targets(config, data, runs):
             row.update(status='completed', failure_reason=None, **run['summary'])
         rows.append(row)
     exposure_runs = {}
+    benchmark = None if 'error' in runs['index'] else runs['index']
+    has_short_book = any(position['side'] == 'short' for position in config['positions'])
     for long, short in ((130, 30), (150, 50), (200, 100)):
         if (long, short) == (long_pct, short_pct):
             continue
-        variant = strategy_config(config, 'core_130_30')
-        variant.update(long_exposure_pct=long, short_exposure_pct=short)
         row = dict(label=f'{long}/{short} with harvesting', target_long_pct=long, target_short_pct=short,
                    status='completed', failure_reason=None)
+        if not has_short_book:
+            reason = 'This exposure preset requires a short position in the supplied portfolio.'
+            row.update(status='unavailable', failure_reason=reason)
+            exposure_runs[row['label']] = {'error': reason}
+            rows.append(row)
+            continue
+        variant = strategy_config(config, 'core_130_30')
+        variant.update(long_exposure_pct=long, short_exposure_pct=short)
         try:
-            run = simulate_observed(variant, data)
+            run = simulate_observed(variant, data, policy)
         except PortfolioInfeasible as error:
             row.update(status='failed', failure_reason=str(error))
             exposure_runs[row['label']] = {'error': str(error)}
         else:
-            annotate_against_index(run, runs['index'])
+            annotate_against_index(run, benchmark)
             row.update(run['summary'])
             exposure_runs[row['label']] = run
         rows.append(row)
@@ -252,11 +261,13 @@ def run_observed_study(request,history_provider=None,progress=None,*,should_canc
         'Positive dividends use the entered dividend rate; short payments in lieu reduce cash. Ordinary stock short positions closed within 45 days add those payments to closing basis; itemized interest deductions and extraordinary distributions require client review.'
     ]
     if mode=='historical':
+        limits = client_limits(req.get('client_limits'))
+        strategy_names = {'harvest': 'core_130_30', 'no_harvest': 'no_harvest',
+                          'benchmark': 'index', 'long_only_di': 'long_only_di'}
         runs=comparison(c,data,include_no_harvest=True,retain_economic_failures=True)
         if 'error' in runs['index']:
             raise PortfolioInfeasible('Index comparison unavailable: '+runs['index']['error'])
-        result['results']={'harvest':runs['core_130_30'],'no_harvest':runs['no_harvest'],
-                           'benchmark':runs['index'],'long_only_di':runs['long_only_di']}
+        result['results'] = {label: runs[name] for label, name in strategy_names.items()}
         result['rows'] = [
             dict(strategy=name,status='unavailable',failure_reason=run['error'])
             if 'error' in run else dict(strategy=name,status='completed',**run['summary'])
@@ -272,9 +283,17 @@ def run_observed_study(request,history_provider=None,progress=None,*,should_canc
         if req.get('compare_exposures') is True:
             result['exposure_comparison'], extra_runs = compare_exposure_targets(c,data,runs)
             warnings.append('Exposure comparisons reuse the selected positions, price snapshot, dates and cost assumptions. Tracking error measures the dispersion of modeled wealth returns relative to the Index strategy.')
-        from .research_decision import summarize_decision
+        liquidity_runs = None
+        if need := limits.get('liquidity_need'):
+            liquidity_policy = dict(mode='liquidity', **need)
+            funded = comparison(c, data, liquidity_policy, include_no_harvest=True,
+                                retain_economic_failures=True)
+            liquidity_runs = {label: funded[name] for label, name in strategy_names.items()}
+            if extra_runs:
+                _, funded_variants = compare_exposure_targets(c, data, funded, liquidity_policy)
+                liquidity_runs.update(funded_variants)
         result['decision'] = summarize_decision(result['results'], exposure_runs=extra_runs,
-                                                limits=req.get('client_limits'))
+                                                limits=limits, liquidity_runs=liquidity_runs)
     elif mode=='exits':
         policies=[('Full sale',dict(mode='full_sale'))]
         policies += [(f'{n}-year full-portfolio exit',dict(mode='gradual',years=n)) for n in (3,4,5)]

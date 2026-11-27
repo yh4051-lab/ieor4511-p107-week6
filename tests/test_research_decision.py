@@ -3,7 +3,7 @@ import unittest
 from copy import deepcopy
 
 from p107.observed_engine import simulate_observed
-from p107.observed_studies import strategy_config
+from p107.observed_studies import run_observed_study, strategy_config
 from p107.research_decision import summarize_decision
 from test_observed import flat_case
 
@@ -57,6 +57,46 @@ class ResearchDecisionTests(unittest.TestCase):
         self.assertEqual(len(row['reasons']), 2)
         self.assertEqual(decision['leaders'], ['benchmark'])
 
+    def test_concentration_cap_counts_index_as_one_security(self):
+        decision = summarize_decision(self.runs, limits={'max_single_name_gross_weight_pct': 90})
+        rows = {row['strategy']: row for row in decision['rows']}
+        self.assertEqual(rows['benchmark']['eligibility'], 'excluded')
+        self.assertIn('Single-security concentration', rows['benchmark']['reasons'][0])
+        self.assertEqual(rows['harvest']['eligibility'], 'feasible')
+
+    def test_liquidity_screens_shortfalls_and_ranks_cash_need_outcomes(self):
+        config, history = flat_case()
+        history['prices']['AAA'][-1] = 110
+        history['prices']['CCC'][-1] = 90
+        request = dict(mode='historical', config=config, history=history, data_source='uploaded',
+                       compare_exposures=True)
+        need = dict(date='2021-01-01', amount=250_000)
+        result = run_observed_study(dict(request, client_limits={'liquidity_need': need}))
+        rows = {row['strategy']: row for row in result['decision']['rows']}
+        self.assertAlmostEqual(rows['harvest']['liquidity_funded'], 250_000)
+        self.assertEqual(rows['harvest']['liquidity_execution_date'], '2021-02-01')
+        self.assertAlmostEqual(result['results']['harvest']['summary']['terminal_after_tax_wealth'], 1_122_000)
+        self.assertAlmostEqual(rows['harvest']['terminal_after_tax_wealth'], 1_091_500)
+        self.assertEqual(rows['150/50 with harvesting']['liquidity_status'], 'funded')
+        self.assertEqual(result, run_observed_study(result['request']))
+
+        need = dict(need, amount=2_000_000)
+        decision = run_observed_study(dict(request, client_limits={'liquidity_need': need}))['decision']
+        self.assertEqual(decision['leaders'], [])
+        self.assertTrue(all(row['eligibility'] == 'excluded' for row in decision['rows']))
+        self.assertTrue(all(row['liquidity_shortfall'] > 0 for row in decision['rows']))
+
+    def test_unavailable_liquidity_benchmark_does_not_block_funded_candidate(self):
+        config, history = flat_case()
+        need = dict(date='2021-01-01', amount=100_000)
+        candidate = simulate_observed(config, history, dict(mode='liquidity', **need))
+        decision = summarize_decision(self.runs, limits={'liquidity_need': need},
+                                      liquidity_runs={'harvest': candidate, 'benchmark': {'error': 'Insolvent'}})
+        self.assertEqual(decision['leaders'], ['harvest'])
+        self.assertEqual(decision['leader_comparisons'], {})
+        self.assertIsNone(decision['rows'][0]['tracking_error_pct'])
+        self.assertEqual(decision['rows'][1]['liquidity_status'], 'unavailable')
+
     def test_ties_and_mismatched_sessions(self):
         extra = {'identical': deepcopy(self.runs['harvest'])}
         self.assertEqual(summarize_decision(self.runs, exposure_runs=extra)['leaders'], ['harvest', 'identical'])
@@ -66,7 +106,10 @@ class ResearchDecisionTests(unittest.TestCase):
 
     def test_rejects_invalid_limits(self):
         for limits in ({'max_drawdown_pct': -1}, {'max_gross_exposure_pct': float('inf')},
-                       {'forbid_margin_liquidation': 'yes'}, {'misspelled_key': True}):
+                       {'forbid_margin_liquidation': 'yes'}, {'misspelled_key': True},
+                       {'max_single_name_gross_weight_pct': 110},
+                       {'liquidity_need': {'date': 'invalid', 'amount': 100}},
+                       {'liquidity_need': {'date': '2021-01-01', 'amount': 0}}):
             with self.subTest(limits=limits), self.assertRaises(ValueError):
                 summarize_decision(self.runs, limits=limits)
 
