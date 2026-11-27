@@ -18,8 +18,8 @@
     historical:['Rebalancing and loss harvesting','Set the portfolio, replacement securities and trading rules.','Scheduled 130/30 targets with replacement positions. Full wash-sale matching and borrow constraints remain outside this model.'],
     cohort:['Portfolio sampling results','Set the universe, portfolio size and number of draws.','Random portfolios use the supplied universe. The included example is synthetic; verified historical index membership is not supplied.']
   };
-  let mode='exits', base, lastResult, busy=false, strategyView='core_130_30', activeJob=null;
-  const positionDrafts={}; let lastModeKey=null;
+  let mode='historical', scenarioMode='exits', base, lastResult, busy=false, strategyView='core_130_30', activeJob=null;
+  const positionDrafts={}; let positionKey=null;
   const observed=()=>$('model-basis').value==='observed';
   function section(id,visible) {
     $(id).hidden=!visible;
@@ -53,12 +53,27 @@
     $('samples-preset').value='1000';$('workers').value='1';
     $('data-source').value=observed()?(base.observed_cache_available?'local_cache':'live'):'synthetic';
     $('replacement-reviewed').checked=observed();
-    lastModeKey=null;
+    positionKey=null;
+  }
+  function savePositions() {
+    if(positionKey)positionDrafts[positionKey]=$('positions').value;
+  }
+  function syncStudyNavigation() {
+    const scenario=['exits','one_time'].includes(mode);
+    const group=scenario?'scenarios':mode==='cohort'?'sampling':'strategy';
+    if(scenario)scenarioMode=mode;
+    document.querySelectorAll('[data-study-group], [data-mode]').forEach(button=>{
+      const active=button.dataset.studyGroup?button.dataset.studyGroup===group:button.dataset.mode===mode;
+      if(active)button.setAttribute('aria-current','page');
+      else button.removeAttribute('aria-current');
+    });
+    document.querySelector('[data-study-group="scenarios"]').setAttribute('aria-expanded',String(scenario));
+    $('scenario-engines').hidden=!scenario;
   }
   function setMode(next) {
-    if(lastModeKey)positionDrafts[lastModeKey]=$('positions').value;
+    savePositions();
     mode=next;lastResult=null;$('download').disabled=true;
-    document.querySelectorAll('[data-mode]').forEach(el=>{if(el.dataset.mode===mode)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
+    syncStudyNavigation();
     const annual=!observed()&&['exits','one_time'].includes(mode);
     section('annual-fields',annual);section('historical-fields',!annual);
     section('exit-fields',annual&&mode==='exits');section('gain-fields',annual&&mode==='one_time');
@@ -72,16 +87,17 @@
     $('fixed-universe-note').hidden=mode!=='cohort'||!observed();
     section('observed-exit-fields',observed()&&mode==='exits');section('observed-gain-fields',observed()&&mode==='one_time');
     section('maintenance-label',observed());sourceFields();
+    $('positions-label').textContent=mode==='cohort'?'Stock pool and replacements':'Positions and replacements';
     $('positions-note').textContent=observed()&&mode==='cohort'?'One row per universe stock: ticker, side placeholder, weight placeholder, replacement. Random draws assign the long/short books; the displayed map stays fixed.':'One row per position: ticker, long/short, relative weight, replacement ticker.';
     $('data-source').querySelector('option[value=synthetic]').disabled=observed();
     $('data-source').querySelector('option[value=local_cache]').disabled=!observed();
-    const key=$('model-basis').value+'-'+mode;
+    const key=$('model-basis').value+'-'+(mode==='cohort'?'pool':'positions');
     if(base&&!annual){
       const c=observed()?base.observed:base.historical;
       const rows=mode==='cohort'?Object.entries(c.substitutes).map(([t,v],i)=>`${t},${i%2?'short':'long'},1,${v.ticker}`).join('\n'):c.positions.map(p=>`${p.ticker},${p.side},${p.weight},${c.substitutes[p.ticker].ticker}`).join('\n');
-      $('positions').value=positionDrafts[key]||rows;
+      $('positions').value=positionDrafts[key]??rows;
     }
-    lastModeKey=!annual?key:null;
+    positionKey=!annual?key:null;
     $('result-title').textContent=descriptions[mode][0];
     $('study-description').textContent=observed()?'Use the same observed prices and tax-lot rules across comparisons.':descriptions[mode][1];
     $('result-label').textContent=observed()?'Historical tax lots':annual?'Annual scenario':'Earlier historical model';
@@ -582,19 +598,10 @@
   });
   $('study-form').addEventListener('input',markDirty);$('study-form').addEventListener('change',markDirty);
   $('data-source').addEventListener('change',sourceFields);
-  $('model-basis').addEventListener('change',()=>{if(!busy){applyPreset();setMode(mode);}});
-  document.querySelectorAll('[data-mode]').forEach(el=>el.addEventListener('click',()=>{if(!busy&&mode!==el.dataset.mode)setMode(el.dataset.mode);}));
-  document.querySelectorAll('[data-method-mode]').forEach(button=>button.addEventListener('click',()=>{
-    if(busy||!base)return;
-    const next=button.dataset.methodMode, useObserved=observed();
-    if(!useObserved){$('model-basis').value='observed';applyPreset();}
-    if(mode!==next||!useObserved)setMode(next);
-    const focusId=button.dataset.methodFocus;
-    if(focusId){
-      const panel=$(focusId);
-      panel.open=true;
-      panel.querySelector('summary').focus();
-    } else document.querySelector('#study-nav [aria-current]').focus();
+  $('model-basis').addEventListener('change',()=>{if(!busy){savePositions();applyPreset();setMode(mode);}});
+  document.querySelectorAll('[data-mode], [data-study-group="scenarios"]').forEach(button=>button.addEventListener('click',()=>{
+    const next=button.dataset.mode||scenarioMode;
+    if(!busy&&base&&mode!==next)setMode(next);
   }));
   $('reset').addEventListener('click',()=>{if(!busy)reset();});
   $('download').addEventListener('click',()=>{if(lastResult)window.location.href='/api/studies/download/'+lastResult.run_id;});

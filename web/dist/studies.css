@@ -45,35 +45,26 @@ h3 { font-size: 14px; font-weight: 600; }
 .eyebrow { font-size: 10px; letter-spacing: 1.25px; font-weight: 600; color: var(--blue); }
 .scope-link { font-size: 12px; text-decoration: none; white-space: nowrap; }
 .scope-link span { margin-left: 6px; }
-.research-framework { background: #fff; border: 1px solid var(--line); border-radius: 9px; margin-bottom: 20px; overflow: hidden; }
-.framework-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 16px; padding: 15px 19px 13px; }
-.framework-heading h2 { font-size: 17px; }
-.framework-heading p, .method-card p, .framework-notes p { font-size: 12px; color: var(--muted); }
-.method-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 0 18px 15px; }
-.method-card { display: flex; flex-direction: column; align-items: flex-start; padding: 12px 14px; border-radius: 5px; background: #f4f7fb; border-top: 2px solid var(--blue); }
-.method-card:first-child { border-color: var(--teal); }
-.method-card:last-child { border-color: #7e6c91; }
-.method-card h3, .framework-notes h3 { margin-bottom: 5px; }
-.method-card .method-actions { margin-top: auto; padding-top: 8px; }
-.method-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 15px; }
-.method-actions button { padding: 0; border: 0; background: none; color: var(--blue); text-align: left; font-size: 12px; font-weight: 600; }
-.method-actions button:hover { text-decoration: underline; text-underline-offset: 3px; }
-.method-actions button span { margin-left: 3px; }
-.framework-notes { display: grid; grid-template-columns: 2fr 1fr; border-top: 1px solid #e7ecf4; background: #fafbfd; }
-.framework-notes > div { padding: 11px 19px 12px; min-width: 0; }
-.framework-notes > div + div { border-left: 1px solid #e7ecf4; }
-.framework-notes .method-actions { margin-top: 7px; }
-.method-tool, .method-card .method-tool { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
-.method-card .method-tool { margin-top: 4px; }
-.method-tool code { font-size: inherit; }
-#study-nav { display: flex; gap: 30px; border-bottom: 1px solid #cfd8e3; margin-bottom: 26px; }
-#study-nav button { border: 0; border-radius: 0; background: none; color: var(--muted); padding: 12px 2px 14px; font-size: 13px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
-#study-nav button:hover { color: var(--blue); }
-#study-nav button[aria-current] { color: var(--blue); border-bottom-color: var(--blue); font-weight: 600; }
+#study-nav { border: 1px solid var(--line); border-radius: 9px; background: #fff; margin-bottom: 22px; overflow: hidden; }
+.study-groups { display: flex; align-items: center; gap: 5px; padding: 6px; }
+#study-nav button {
+  border: 1px solid transparent; padding: 8px 15px; border-radius: 5px;
+  background: transparent; color: #425a76; font-size: 13px; font-weight: 600;
+}
+#study-nav button:hover { background: #f3f6fa; color: var(--blue); }
+#study-nav button[aria-current] { background: #e9f0fa; border-color: #dce6f4; color: #244c82; }
+#study-nav button:focus-visible { outline-offset: -2px; }
+.scenario-engines { display: flex; gap: 5px; padding: 6px 10px; background: #fafbfd; border-top: 1px solid var(--line); }
+#study-nav .scenario-engines button { font-size: 12px; }
+.research-guide { margin-top: 14px; padding: 12px 18px; }
+.research-guide dl { margin: 13px 0; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; }
+.research-guide dt { font-size: 12px; font-weight: 600; margin-bottom: 5px; }
+.research-guide dd { margin: 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.research-guide p { font-size: 12px; }
 .layout { display: grid; grid-template-columns: 316px minmax(0, 1fr); gap: 28px; align-items: start; }
 .layout > * { min-width: 0; }
 .panel { background: white; border: 1px solid var(--line); border-radius: 9px; }
-.input-panel { padding: 0; position: sticky; top: 20px; max-height: calc(100vh - 320px); min-height: 300px; display: flex; flex-direction: column; overflow: hidden; }
+.input-panel { padding: 0; position: sticky; top: 20px; max-height: min(740px, calc(100dvh - 54px)); min-height: 300px; display: flex; flex-direction: column; overflow: hidden; }
 .form-head { padding: 17px 19px; background: #fafbfd; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-shrink: 0; }
 .form-head h2 { font-size: 14px; }
 .form-head button { padding: 2px 0; border: 0; background: none; color: var(--blue); font-size: 12px; }
@@ -197,11 +188,11 @@ footer { display: flex; justify-content: space-between; gap: 16px; border-top: 1
   main { padding: 23px 17px 18px; }
   h1 { font-size: 25px; }
   .heading { gap: 15px; align-items: flex-start; }
-  .scope-link { font-size: 10px; margin-top: 25px; }
-  .method-grid, .framework-notes { grid-template-columns: minmax(0, 1fr); }
-  .framework-notes > div + div { border-left: 0; border-top: 1px solid #e7ecf4; }
-  #study-nav { gap: 24px; overflow-x: auto; padding-top: 2px; }
-  #study-nav button { font-size: 12px; }
+  .scope-link { font-size: 10px; margin-top: 12px; }
+  .research-guide dl { grid-template-columns: minmax(0, 1fr); }
+  .study-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  #study-nav button { font-size: 12px; line-height: 1.35; padding: 8px 5px; min-height: 39px; }
+  #study-nav .scenario-engines button { padding: 8px 13px; }
   .layout { grid-template-columns: minmax(0,1fr); gap: 27px; }
   .input-panel { position: static; max-height: none; min-height: 0; }
   .inputs-scroll { overflow: visible; }
