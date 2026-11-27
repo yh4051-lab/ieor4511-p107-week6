@@ -13,6 +13,7 @@ from pathlib import Path
 import platform
 import sys
 import threading
+from time import perf_counter
 from urllib.parse import urlsplit
 import zipfile
 
@@ -26,9 +27,11 @@ from p107.market_data import get_quote, normalize_ticker
 from p107.portfolio import calculate_portfolio
 from p107.research import run_research
 from p107.studies import defaults as study_defaults, run_study
+from p107.observed_studies import run_observed_study
 
 from build_info import build_id
 from methodology import reference as assumptions_reference
+from study_jobs import CohortJobs, StudyBusyError
 
 APP_ID = 'p107-public-interface-v1'
 BUILD_ID = build_id()
@@ -95,7 +98,10 @@ def build_config(inputs):
 
 def csv_bytes(rows):
     f = io.StringIO(newline='')
-    w = csv.DictWriter(f, fieldnames=list(rows[0]))
+    if not rows:
+        return b''
+    fields = dict.fromkeys(key for row in rows for key in row)
+    w = csv.DictWriter(f, fieldnames=list(fields))
     w.writeheader()
     w.writerows(rows)
     return f.getvalue().encode('utf-8-sig')
@@ -171,6 +177,29 @@ def study_zip(result):
         files['zero_gain_diagnostics.csv']=csv_bytes([
             dict(strategy=name, **values) for name, values in audit['diagnostics'].items()
         ])
+    if result.get('comparison_rows'):
+        files['gain_year_and_character_comparison.csv'] = csv_bytes(result['comparison_rows'])
+    if result.get('gain_gap_changes'):
+        files['gain_gap_contributions.csv'] = csv_bytes(result['gain_gap_changes'])
+    if result['mode'] == 'one_time':
+        curve = [dict(comparator=search['comparator'], event_year=search['event_year'],
+                      character=search['character'], **point)
+                 for search in result['searches'] for point in search['curve']]
+        if curve:
+            files['gain_wealth_gap_curve.csv'] = csv_bytes(curve)
+    if decision := result.get('decision'):
+        files['decision_matrix.csv'] = csv_bytes(decision['rows'])
+        if decision['leader_comparisons']:
+            files['decision_lead_attribution.csv'] = csv_bytes([
+                dict(strategy=name, wealth_delta=lead['wealth_delta'], **lead['contributions'])
+                for name, lead in decision['leader_comparisons'].items()
+            ])
+    if result.get('exposure_comparison'):
+        files['exposure_comparison.csv'] = csv_bytes(result['exposure_comparison'])
+    if result.get('convergence'):
+        files['cohort_convergence.csv'] = csv_bytes(result['convergence'])
+    if result.get('draw_manifest'):
+        files['draw_manifest.json'] = json_bytes(result['draw_manifest'])
     if result.get('annual'):
         files['annual.csv']=csv_bytes(result['annual'])
     if result['mode']=='historical':
@@ -194,23 +223,37 @@ class AppServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, address):
-        super().__init__(address, Handler)
         self.runs = {}
         self.studies = {}
         self.run_lock = threading.Lock()
+        self.cohort_jobs = CohortJobs(run_observed_study, self.save_study)
+        super().__init__(address, Handler)
+
+    def save_study(self, result):
+        with self.run_lock:
+            self.studies[result['run_id']] = result
+            while len(self.studies) > 10:
+                self.studies.pop(next(iter(self.studies)))
+
+    def server_close(self):
+        self.cohort_jobs.close()
+        super().server_close()
 
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
-    def send(self, status, body, mime='application/json; charset=utf-8', filename=None):
+    def send(self, status, body, mime='application/json; charset=utf-8', filename=None, *, timing=None):
         self.send_response(status)
         self.send_header('Content-Type', mime)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        if timing:
+            metric, seconds = timing
+            self.send_header('Server-Timing', f'{metric};dur={seconds * 1000:.3f}')
         if filename:
             self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
         self.end_headers()
@@ -233,6 +276,33 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def cohort_job(self, path):
+        job_id, _, action = path.removeprefix('/api/studies/jobs/').partition('/')
+        jobs = self.server.cohort_jobs
+        if self.command == 'GET' and action in ('', 'result'):
+            job = jobs.status(job_id)
+        elif self.command == 'POST' and action == 'cancel':
+            job = jobs.cancel(job_id)
+        else:
+            job = None
+        if job is None:
+            self.send(404, json_bytes({'error': 'Portfolio sampling job not found.'}))
+            return
+        if action == 'result':
+            if job['status'] not in ('completed', 'cancelled'):
+                self.send(409, json_bytes({'error': job['error'] or 'The portfolio result is not ready.'}))
+                return
+            with self.server.run_lock:
+                result = self.server.studies.get(job['run_id'])
+            if result is None:
+                self.send(404, json_bytes({'error': 'This study result has expired.'}))
+            else:
+                started = perf_counter()
+                body = json_bytes(result)
+                self.send(200, body, timing=('serialize', perf_counter() - started))
+        else:
+            self.send(200, json_bytes(job))
+
     def do_GET(self):
         if not self.local_request():
             return
@@ -251,11 +321,18 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ('/studies','/studies.js','/studies.css'):
             name,mime={'/studies':('studies.html','text/html'),'/studies.js':('studies.js','text/javascript'),'/studies.css':('studies.css','text/css')}[path]
             self.send(200,(ROOT/'dist'/name).read_bytes(),mime+'; charset=utf-8')
+        elif path.startswith('/api/studies/jobs/'):
+            self.cohort_job(path)
         elif path.startswith('/api/studies/download/'):
             with self.server.run_lock:
                 result=self.server.studies.get(path.rsplit('/',1)[-1])
-            if result is None:self.send(404,json_bytes({'error':'Run the study again before downloading.'}))
-            else:self.send(200,study_zip(result),'application/zip',f"P107_{result['mode']}_{result['run_id'][:8]}.zip")
+            if result is None:
+                self.send(404, json_bytes({'error': 'Run the study again before downloading.'}))
+            else:
+                started = perf_counter()
+                body = study_zip(result)
+                self.send(200, body, 'application/zip', f"P107_{result['mode']}_{result['run_id'][:8]}.zip",
+                          timing=('export', perf_counter() - started))
         elif path in ('/', '/app.js', '/style.css', '/portfolio.js', '/portfolio.css'):
             name, mime = {'/': ('index.html', 'text/html; charset=utf-8'), '/app.js': ('app.js', 'text/javascript; charset=utf-8'), '/style.css': ('style.css', 'text/css; charset=utf-8'), '/portfolio.js': ('portfolio.js', 'text/javascript; charset=utf-8'), '/portfolio.css': ('portfolio.css', 'text/css; charset=utf-8')}[path]
             self.send(200, (ROOT / 'dist' / name).read_bytes(), mime)
@@ -273,21 +350,29 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request():
             return
-        if self.path not in ('/api/run', '/api/portfolio/quotes', '/api/portfolio/run', '/api/research/run','/api/studies/run'):
+        if self.path.startswith('/api/studies/jobs/'):
+            self.cohort_job(self.path)
+            return
+        study_paths = ('/api/studies/run', '/api/studies/jobs')
+        if self.path not in ('/api/run', '/api/portfolio/quotes', '/api/portfolio/run', '/api/research/run', *study_paths):
             self.send(404, json_bytes({'error': 'Operation not found.'}))
             return
         try:
             length = int(self.headers.get('Content-Length', '0'))
-            maximum=5000000 if self.path=='/api/studies/run' else 10000
+            maximum = 5000000 if self.path in study_paths else 10000
             if not 0 < length <= maximum or self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
                 raise ValueError('Invalid request format.')
             inputs = json.loads(self.rfile.read(length))
-            if self.path=='/api/studies/run':
-                result=run_study(inputs)
-                with self.server.run_lock:
-                    self.server.studies[result['run_id']]=result
-                    while len(self.server.studies)>10:self.server.studies.pop(next(iter(self.server.studies)))
-                self.send(200,json_bytes(result));return
+            if self.path == '/api/studies/jobs':
+                self.send(202, json_bytes(self.server.cohort_jobs.start(inputs)))
+                return
+            if self.path == '/api/studies/run':
+                result = run_study(inputs)
+                self.server.save_study(result)
+                started = perf_counter()
+                body = json_bytes(result)
+                self.send(200, body, timing=('serialize', perf_counter() - started))
+                return
             if self.path == '/api/research/run':
                 self.send(200, json_bytes(run_research(inputs)))
                 return
@@ -306,6 +391,8 @@ class Handler(BaseHTTPRequestHandler):
                 while len(self.server.runs) > 40:
                     self.server.runs.pop(next(iter(self.server.runs)))
             self.send(200, json_bytes(result))
+        except StudyBusyError as e:
+            self.send(409, json_bytes({'error': str(e)}))
         except (ValueError, TypeError, KeyError) as e:
             message = str(e)
             if message.startswith(('Insolvent', 'Impossible', 'Insufficient')):

@@ -49,9 +49,15 @@ T2,short,1,S2</textarea></label>
 <label id="history-upload-label" hidden>Price observations (.json)<input id="history-file" type="file" accept=".json,application/json"></label>
 <div class="pair"><label>Rebalance every (sessions)<input id="rebalance" type="number" min="1" max="10000" step="1" value="20" required></label><label>Loss trigger (%)<input id="threshold" type="number" min="0.01" max="100" step="any" value="8" required></label></div>
 <p class="note">Target 130% long / 30% short after trading fees. Harvest signals execute next close. Original-stock reentry waits more than 30 calendar days; a mapped replacement maintains the position meanwhile.</p>
-<div class="pair"><label>Outside gain calendar year<input id="outside-year" type="number" min="1900" max="2200" step="1" value="2020"></label><label>One-time outside ST gain ($)<input id="historical-gain" type="number" min="0" max="100000000" value="1000000"></label></div>
+<label class="check" id="compare-exposures-label" hidden><input type="checkbox" id="compare-exposures"> Include 150/50 and 200/100 strategies</label>
+<details class="input-group" id="client-limits" hidden><summary>Client risk limits</summary>
+<div class="pair"><label>Max drawdown (%)<input id="client-drawdown" type="number" min="0" max="100" step="any" placeholder="Optional"></label><label>Max gross exposure (%)<input id="client-gross" type="number" min="0" step="any" placeholder="Optional"></label></div>
+<label class="check"><input type="checkbox" id="client-no-liquidation"> Exclude strategies with a margin liquidation</label>
+<p class="note">Limits apply to the selected historical window.</p></details>
+<div class="pair"><label>Outside gain calendar year<input id="outside-year" type="number" min="1900" max="2200" step="1" value="2020"></label><label id="historical-gain-label">One-time outside ST gain ($)<input id="historical-gain" type="number" min="0" max="100000000" value="1000000"></label></div>
 <div id="cohort-fields" hidden>
-<div class="pair"><label>Portfolios<input id="samples" type="number" min="1" max="200" step="1" value="20"></label><label>Random seed<input id="seed" type="number" step="1" value="4511"></label></div>
+<div class="pair"><label id="samples-number-label">Portfolios<input id="samples" type="number" min="1" max="200" step="1" value="20"></label><label id="samples-preset-label" hidden>Portfolios<select id="samples-preset"><option value="100">100 · quick check</option><option value="1000" selected>1,000 · research</option><option value="5000">5,000</option></select></label><label>Random seed<input id="seed" type="number" step="1" value="4511"></label></div>
+<label id="workers-label" hidden>Simulation processes<select id="workers"><option value="1" selected>1 · serial</option><option value="2">2 parallel</option><option value="3">3 parallel</option><option value="4">4 parallel</option></select></label>
 <div class="pair"><label>Stocks per long book<input id="n-long" type="number" min="1" max="100" step="1" value="3"></label><label>Stocks per short book<input id="n-short" type="number" min="1" max="100" step="1" value="3"></label></div>
 <div id="membership-input"><label>Point-in-time membership (.csv)<input id="members-file" type="file" accept=".csv,text/csv"></label>
 <p class="note">Optional for the synthetic example; required for other data. Columns: ticker, member_from, member_to, published_as_of, source_id, point_in_time_verified. Membership ends are exclusive; formation uses the start date. No genuine S&P 500 membership file is included.</p></div><p id="fixed-universe-note" class="note" hidden>Random draws use the stocks listed above as a fixed research universe. Long/short labels in those rows are ignored when sampling. This is not historical S&P 500 membership; selection and survivorship bias remain.</p>
@@ -60,8 +66,14 @@ T2,short,1,S2</textarea></label>
 <div id="observed-exit-fields" hidden><details class="input-group"><summary>Inheritance and gifts at the horizon</summary>
 <div class="pair"><label>Recipient ST tax (%)<input id="observed-recipient-st" type="number" value="40" min="0" max="60"></label><label>Recipient LT tax (%)<input id="observed-recipient-lt" type="number" value="20" min="0" max="60"></label></div>
 <div class="pair"><label>Estate tax cost ($)<input id="estate-cost" type="number" value="0" min="0"></label><label>Gift tax cost ($)<input id="gift-cost" type="number" value="0" min="0"></label></div>
-<p class="note">All eligible long lots receive FMV basis at death; shorts are closed separately. Gifts transfer unencumbered long shares after donor liabilities are funded. Transfer taxes are optional supplied costs, not calculated from household exemptions.</p></details></div>
-<div id="observed-gain-fields" hidden><label>Outside gain character<select id="observed-character"><option value="st">Short-term</option><option value="lt">Long-term</option></select></label><p class="note">The calendar year above applies to a single $0 / $1M / $3M / $5M event. The entered gain amount is replaced by these four cases. Break-even scans $0–$5M at $250k steps, then refines sign changes.</p></div>
+<p class="note">All eligible long lots receive FMV basis at death; shorts are closed separately. Gifts transfer unencumbered long shares after donor liabilities are funded. Transfer taxes are optional supplied costs, not calculated from household exemptions.</p></details>
+<details class="input-group"><summary>Sudden cash need</summary>
+<div class="pair"><label>Requested date<input id="liquidity-date" type="date"></label><label>Requested cash ($)<input id="liquidity-amount" type="number" min="1" step="any"></label></div>
+<p class="note">Enter both fields to add an exit scenario. Cash raised stays in investor cash at zero yield and counts toward final wealth.</p></details></div>
+<div id="observed-gain-fields" hidden><label>Outside gain character<select id="observed-character"><option value="st">Short-term</option><option value="lt">Long-term</option></select></label>
+<label>Additional comparison year<input id="compare-year" type="number" min="1900" max="2200" step="1" placeholder="Optional"></label>
+<label class="check"><input type="checkbox" id="compare-characters"> Compare both short- and long-term gains</label>
+<p class="note">Each comparison uses $0, $1M, $3M and $5M. Break-even searches the primary year and gain character.</p></div>
 <details class="input-group"><summary>Fees, financing and taxes</summary>
 <div class="pair"><label>ST / donor tax (%)<input id="tax-st" type="number" min="0" max="60" step="any" value="40"></label><label>LT / donor tax (%)<input id="tax-lt" type="number" min="0" max="60" step="any" value="20"></label></div>
 <div class="pair"><label>Manager fee (%)<input id="manager" type="number" min="0" max="10" step="any" value="0.4"></label><label>Advisor fee (%)<input id="advisor" type="number" min="0" max="10" step="any" value="0.1"></label></div>
@@ -70,7 +82,9 @@ T2,short,1,S2</textarea></label>
 <label id="maintenance-label">Maintenance equity / gross exposure (%)<input id="maintenance" type="number" min="0" max="60" value="30"></label><p class="note">Annual rates except per-trade cost. Observed SPY adds no manager fee; its expenses are already reflected in prices. Long-only harvesting basket management is 0.25%. Earlier annual studies use 0.03% for Index. These are assumptions, not current quotes. Historical studies apply the advisor fee to every comparison.</p>
 </details>
 </div>
-<div class="run-bar"><button id="run" class="primary" type="submit" disabled>Run analysis <span aria-hidden="true">→</span></button><p id="status" role="status" aria-live="polite">Loading parameters…</p></div>
+<div class="run-bar"><button id="run" class="primary" type="submit" disabled>Run analysis <span aria-hidden="true">→</span></button>
+<div id="job-controls" class="job-controls" hidden><progress id="job-progress" aria-label="Portfolio simulations processed"></progress><button type="button" id="cancel-run">Cancel</button></div>
+<p id="status" role="status" aria-live="polite">Loading parameters…</p></div>
 </form>
 <section id="results" tabindex="-1">
 <div class="results-head"><div><span class="data-badge" id="result-label">Annual scenario</span><h2 id="result-title">Exit strategy comparison</h2></div><button id="download" disabled>Export results <span aria-hidden="true">↓</span></button></div>

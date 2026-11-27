@@ -77,6 +77,11 @@ summary:hover { color: var(--blue); }
 .primary { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 11px 14px; background: var(--blue); color: white; border: 1px solid var(--blue); border-radius: 5px; font-weight: 600; font-size: 13px; }
 .primary:hover:not(:disabled) { background: #294e82; }
 #status { margin: 8px 0 0; min-height: 16px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+.job-controls { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.job-controls progress { width: 100%; min-width: 0; height: 12px; accent-color: var(--teal); }
+.job-controls button, .paging button { background: white; padding: 5px 9px; border: 1px solid #cbd6e2; border-radius: 5px; font-size: 11px; color: var(--blue); }
+.paging { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 14px; margin: -8px 0 20px; font-size: 11px; color: var(--muted); }
+.partial-note { margin: 0 0 16px; }
 .results-head { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin: 0 0 9px; }
 .results-head h2 { margin-top: 8px; }
 .data-badge { display: inline-block; font-size: 10px; font-weight: 500; color: #536b89; background: #eaf0f7; padding: 3px 7px; border-radius: 4px; }
@@ -116,11 +121,16 @@ tbody tr:hover { background: #f8fafc; }
 .chart text { font: 11px "Segoe UI", Arial; fill: #6b7d91; }
 .legend { display: flex; flex-wrap: wrap; gap: 18px; font-size: 11px; color: var(--muted); }
 .legend span::before { content: ''; display: inline-block; width: 13px; height: 3px; margin-right: 6px; vertical-align: middle; background: var(--ink); }
+.series-legend [data-series-color="14786e"]::before { background: #14786e; }
+.series-legend [data-series-color="8b7298"]::before { background: #8b7298; }
+.series-legend [data-series-color="4465b2"]::before { background: #4465b2; }
+.series-legend [data-series-color="65748b"]::before { background: #65748b; }
 .result-details { background: white; border: 1px solid var(--line); border-radius: 7px; margin: 12px 0; }
 .result-details > summary { padding: 14px 18px; }
 .result-details .table-panel { margin: 0; border: none; border-top: 1px solid var(--line); border-radius: 0 0 7px 7px; }
 .result-details .table-scroll { max-height: 380px; }
 .result-details .table-scroll th { position: sticky; top: 0; }
+.result-details .paging { margin: 0; padding: 12px 18px; border-top: 1px solid var(--line); }
 .limits { padding: 0 20px 8px 36px; color: var(--muted); font-size: 12px; }
 .limits li { margin: 8px 0; }
 .scope-json { padding: 0 18px 18px; font: 11px/1.65 Consolas, monospace; max-height: 320px; overflow: auto; white-space: pre-wrap; color: #637387; margin: 0; }
