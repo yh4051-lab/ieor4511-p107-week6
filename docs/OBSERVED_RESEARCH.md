@@ -4,7 +4,7 @@ Updated November 17, 2026. These are hypothetical strategies using observed pric
 
 ## What changed
 
-All four Portfolio research tabs now default to the same historical tax-lot engine. The original annual scenarios and earlier historical engines remain available to reproduce prior exports. Select the calculation basis explicitly; no scenario result silently inherits a historical price path.
+All four Portfolio research analyses now default to the same historical tax-lot engine. The original annual scenarios and earlier historical engines remain available to reproduce prior exports. Select the calculation basis explicitly; no scenario result silently inherits a historical price path.
 
 | Employer question | Current implementation | Boundary |
 |---|---|---|
